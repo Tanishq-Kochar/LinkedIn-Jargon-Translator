@@ -1,0 +1,383 @@
+:host {
+  all: initial;
+  display: block;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica,
+    Arial, sans-serif;
+  color: #f1f5f9;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.ljt-root {
+  margin: 10px 16px 8px;
+}
+
+/* Trigger pill button */
+.ljt-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 9999px;
+  border: 1px solid #334155;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.12s ease,
+    box-shadow 0.16s ease;
+  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.35);
+}
+
+.ljt-pill-btn:hover {
+  background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+  border-color: #64748b;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.45);
+}
+
+.ljt-pill-btn:active {
+  transform: translateY(1px);
+}
+
+.ljt-pill-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.ljt-icon {
+  width: 14px;
+  height: 14px;
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
+/* Reality Check Card */
+.ljt-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 13px 15px;
+  color: #f1f5f9;
+  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.35);
+}
+
+.ljt-card--error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: linear-gradient(180deg, #181018 0%, #0f172a 100%);
+}
+
+.ljt-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ljt-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ljt-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ljt-cached-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 9999px;
+  padding: 1px 7px;
+  line-height: 1.4;
+}
+
+.ljt-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.ljt-dot--pulse {
+  background: #38bdf8;
+  animation: ljt-pulse 1.2s ease-in-out infinite;
+}
+
+.ljt-dot--error {
+  background: #ef4444;
+}
+
+.ljt-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Color-coded Cringe Score Badge */
+.ljt-score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  border: 1px solid transparent;
+}
+
+.ljt-score-badge--low {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #34d399;
+}
+
+.ljt-score-badge--medium {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.ljt-score-badge--high {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
+
+.ljt-score-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.ljt-score-max {
+  opacity: 0.72;
+  font-weight: 600;
+}
+
+.ljt-score-sep {
+  opacity: 0.6;
+  margin: 0 2px;
+}
+
+.ljt-score-label {
+  font-weight: 600;
+}
+
+/* Collapse / Expand Toggle */
+.ljt-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.ljt-toggle-btn:hover {
+  background: #334155;
+  color: #ffffff;
+  border-color: #475569;
+}
+
+.ljt-chevron {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.18s ease;
+}
+
+.ljt-chevron--collapsed {
+  transform: rotate(-90deg);
+}
+
+/* Card Body */
+.ljt-card-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.ljt-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.ljt-translation {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #f1f5f9;
+}
+
+/* Highlighted One-Line Roast */
+.ljt-roast-box {
+  background: rgba(56, 189, 248, 0.08);
+  border-left: 3px solid #38bdf8;
+  border-radius: 0 8px 8px 0;
+  padding: 9px 12px;
+}
+
+.ljt-roast-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #38bdf8;
+  margin-bottom: 3px;
+}
+
+.ljt-roast-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #e0f2fe;
+}
+
+/* Buzzword Chips */
+.ljt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ljt-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* Error State */
+.ljt-error-text {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #fca5a5;
+}
+
+.ljt-retry-btn {
+  padding: 4px 11px;
+  border-radius: 6px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ljt-retry-btn:hover {
+  background: rgba(239, 68, 68, 0.3);
+  color: #ffffff;
+}
+
+/* Loading Skeleton */
+.ljt-skeleton-body {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.ljt-skeleton {
+  background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+  background-size: 200% 100%;
+  animation: ljt-shimmer 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+.ljt-skeleton--badge {
+  width: 96px;
+  height: 22px;
+  border-radius: 9999px;
+}
+
+.ljt-skeleton--line {
+  width: 100%;
+  height: 13px;
+}
+
+.ljt-skeleton--short {
+  width: 72%;
+}
+
+.ljt-skeleton--roast {
+  width: 100%;
+  height: 44px;
+  border-radius: 8px;
+}
+
+.ljt-skeleton-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.ljt-skeleton--chip {
+  width: 78px;
+  height: 22px;
+  border-radius: 9999px;
+}
+
+@keyframes ljt-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ljt-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}

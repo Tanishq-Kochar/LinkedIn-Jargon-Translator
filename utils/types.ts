@@ -1,0 +1,82 @@
+export type GeminiModel = 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
+
+export type RoastTone = 'mild' | 'brutal' | 'hr';
+
+export interface ExtensionSettings {
+  apiKey: string;
+  model: GeminiModel;
+  roastTone: RoastTone;
+}
+
+export const DEFAULT_SETTINGS: ExtensionSettings = {
+  apiKey: '',
+  model: 'gemini-2.5-flash',
+  roastTone: 'brutal',
+};
+
+export interface TranslationResult {
+  plain_english: string;
+  cringe_score: number;
+  buzzwords_detected: string[];
+  one_line_roast: string;
+}
+
+export interface CachedTranslationEntry {
+  result: TranslationResult;
+  createdAt: number;
+  model: GeminiModel;
+  roastTone: RoastTone;
+}
+
+export interface TranslationCache {
+  order: string[];
+  entries: Record<string, CachedTranslationEntry>;
+}
+
+export type TranslationErrorCode =
+  | 'MISSING_API_KEY'
+  | 'INVALID_API_KEY'
+  | 'RATE_LIMITED'
+  | 'NETWORK_ERROR'
+  | 'API_ERROR'
+  | 'INVALID_RESPONSE';
+
+export interface TranslatePostMessage {
+  type: 'TRANSLATE_POST';
+  payload: {
+    text: string;
+    bypassCache?: boolean;
+  };
+}
+
+export interface TestApiKeyMessage {
+  type: 'TEST_API_KEY';
+  payload: {
+    apiKey: string;
+    model?: GeminiModel;
+  };
+}
+
+export type RuntimeMessage = TranslatePostMessage | TestApiKeyMessage;
+
+export type TranslatePostResponse =
+  | {
+      ok: true;
+      data: TranslationResult;
+      cached: boolean;
+    }
+  | {
+      ok: false;
+      error: string;
+      code: TranslationErrorCode;
+    };
+
+export type TestApiKeyResponse =
+  | {
+      ok: true;
+      message: string;
+    }
+  | {
+      ok: false;
+      error: string;
+    };

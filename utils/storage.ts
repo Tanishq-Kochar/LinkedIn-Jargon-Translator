@@ -1,15 +1,18 @@
 import {
+  DEFAULT_SESSION_STATS,
   DEFAULT_SETTINGS,
   type CachedTranslationEntry,
   type ExtensionSettings,
   type GeminiModel,
   type RoastTone,
+  type SessionCringeStats,
   type TranslationCache,
 } from './types';
 
 export const STORAGE_KEYS = {
   SETTINGS: 'ljt_settings',
   CACHE: 'ljt_translation_cache',
+  STATS: 'ljt_session_stats',
 } as const;
 
 export const MAX_CACHE_ENTRIES = 200;
@@ -131,5 +134,55 @@ export async function getCacheCount(): Promise<number> {
 export async function clearTranslationCache(): Promise<void> {
   await chrome.storage.local.set({
     [STORAGE_KEYS.CACHE]: { order: [], entries: {} } satisfies TranslationCache,
+  });
+}
+
+export async function getSessionStats(): Promise<SessionCringeStats> {
+  const stored = await chrome.storage.local.get(STORAGE_KEYS.STATS);
+  const raw = stored[STORAGE_KEYS.STATS] as
+    | Partial<SessionCringeStats>
+    | undefined;
+
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_SESSION_STATS };
+  }
+
+  const postsDecoded =
+    typeof raw.postsDecoded === 'number' &&
+    Number.isFinite(raw.postsDecoded) &&
+    raw.postsDecoded >= 0
+      ? Math.floor(raw.postsDecoded)
+      : 0;
+
+  const totalCringeScore =
+    typeof raw.totalCringeScore === 'number' &&
+    Number.isFinite(raw.totalCringeScore) &&
+    raw.totalCringeScore >= 0
+      ? raw.totalCringeScore
+      : 0;
+
+  return { postsDecoded, totalCringeScore };
+}
+
+export async function recordDecodedPost(
+  cringeScore: number,
+): Promise<SessionCringeStats> {
+  const clampedScore = Math.max(0, Math.min(100, Math.round(cringeScore)));
+  const current = await getSessionStats();
+  const updated: SessionCringeStats = {
+    postsDecoded: current.postsDecoded + 1,
+    totalCringeScore: current.totalCringeScore + clampedScore,
+  };
+
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.STATS]: updated,
+  });
+
+  return updated;
+}
+
+export async function resetSessionStats(): Promise<void> {
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.STATS]: { ...DEFAULT_SESSION_STATS },
   });
 }

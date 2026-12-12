@@ -67,6 +67,88 @@ body {
   color: #94a3b8;
 }
 
+/* Feed Toxicity Meter */
+.toxicity-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #111c33 0%, #0f172a 100%);
+  border: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toxicity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toxicity-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.toxicity-reset:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.toxicity-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.toxicity-metric {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #0b1120;
+  border: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toxicity-label {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.toxicity-value {
+  font-size: 17px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.toxicity-value--low {
+  color: #34d399;
+}
+
+.toxicity-value--medium {
+  color: #fbbf24;
+}
+
+.toxicity-value--high {
+  color: #f87171;
+}
+
+.toxicity-value--empty {
+  color: #64748b;
+}
+
+.toxicity-max {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.7;
+  margin-left: 1px;
+}
+
 /* Form */
 .popup-form {
   display: flex;

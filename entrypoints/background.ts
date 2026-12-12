@@ -2,6 +2,7 @@ import { buildCacheKey, normalizePostText } from '@/utils/hash';
 import {
   getCachedTranslation,
   getSettings,
+  recordDecodedPost,
   setCachedTranslation,
 } from '@/utils/storage';
 import type {
@@ -306,6 +307,7 @@ async function handleTranslatePost(
   if (!bypassCache) {
     const cached = await getCachedTranslation(cacheKey);
     if (cached) {
+      await recordDecodedPost(cached.result.cringe_score);
       return {
         ok: true,
         data: cached.result,
@@ -322,12 +324,15 @@ async function handleTranslatePost(
   );
 
   if (result.ok) {
-    await setCachedTranslation(cacheKey, {
-      result: result.data,
-      createdAt: Date.now(),
-      model: settings.model,
-      roastTone: settings.roastTone,
-    });
+    await Promise.all([
+      setCachedTranslation(cacheKey, {
+        result: result.data,
+        createdAt: Date.now(),
+        model: settings.model,
+        roastTone: settings.roastTone,
+      }),
+      recordDecodedPost(result.data.cringe_score),
+    ]);
   }
 
   return result;

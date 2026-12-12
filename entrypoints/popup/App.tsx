@@ -1,15 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { getCringeSeverity } from '@/utils/receipt';
 import {
   clearTranslationCache,
   getCacheCount,
+  getSessionStats,
   getSettings,
   MAX_CACHE_ENTRIES,
+  resetSessionStats,
   saveSettings,
+  STORAGE_KEYS,
 } from '@/utils/storage';
 import {
+  DEFAULT_SESSION_STATS,
   DEFAULT_SETTINGS,
   type GeminiModel,
   type RoastTone,
+  type SessionCringeStats,
   type TestApiKeyMessage,
   type TestApiKeyResponse,
 } from '@/utils/types';
@@ -61,6 +67,9 @@ export function App() {
   const [showKey, setShowKey] = useState(false);
 
   const [cacheCount, setCacheCount] = useState(0);
+  const [sessionStats, setSessionStats] = useState<SessionCringeStats>(
+    DEFAULT_SESSION_STATS,
+  );
   const [isLoading, setIsLoading] = useState(true);
 
   const [isTesting, setIsTesting] = useState(false);
@@ -76,9 +85,10 @@ export function App() {
     let active = true;
 
     async function hydrate() {
-      const [settings, count] = await Promise.all([
+      const [settings, count, stats] = await Promise.all([
         getSettings(),
         getCacheCount(),
+        getSessionStats(),
       ]);
 
       if (!active) return;
@@ -86,13 +96,34 @@ export function App() {
       setModel(settings.model);
       setRoastTone(settings.roastTone);
       setCacheCount(count);
+      setSessionStats(stats);
       setIsLoading(false);
     }
 
     void hydrate();
 
+    const handleStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (areaName !== 'local') return;
+      if (changes[STORAGE_KEYS.STATS]) {
+        void getSessionStats().then((stats) => {
+          if (active) setSessionStats(stats);
+        });
+      }
+      if (changes[STORAGE_KEYS.CACHE]) {
+        void getCacheCount().then((count) => {
+          if (active) setCacheCount(count);
+        });
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+
     return () => {
       active = false;
+      chrome.storage.onChanged.removeListener(handleStorageChange);
     };
   }, []);
 
@@ -171,6 +202,18 @@ export function App() {
     }, 2500);
   };
 
+  const handleResetStats = async () => {
+    await resetSessionStats();
+    setSessionStats({ ...DEFAULT_SESSION_STATS });
+  };
+
+  const avgCringeScore =
+    sessionStats.postsDecoded > 0
+      ? Math.round(sessionStats.totalCringeScore / sessionStats.postsDecoded)
+      : null;
+  const avgSeverity =
+    avgCringeScore !== null ? getCringeSeverity(avgCringeScore) : null;
+
   return (
     <div className="popup-shell">
       <header className="popup-header">
@@ -190,6 +233,44 @@ export function App() {
           <p className="popup-subtitle">&amp; Cringe-O-Meter</p>
         </div>
       </header>
+
+      {/* Feed Toxicity Meter */}
+      <section className="toxicity-card" aria-label="Feed Toxicity Meter">
+        <div className="toxicity-header">
+          <span className="toxicity-title">Feed Toxicity Meter</span>
+          <button
+            type="button"
+            className="link-btn toxicity-reset"
+            onClick={() => void handleResetStats()}
+            disabled={isLoading || sessionStats.postsDecoded === 0}
+          >
+            Reset
+          </button>
+        </div>
+
+        <div className="toxicity-grid">
+          <div className="toxicity-metric">
+            <span className="toxicity-label">Posts Decoded</span>
+            <span className="toxicity-value">{sessionStats.postsDecoded}</span>
+          </div>
+
+          <div className="toxicity-metric">
+            <span className="toxicity-label">Avg Cringe Score</span>
+            <span
+              className={`toxicity-value ${avgSeverity ? `toxicity-value--${avgSeverity.level}` : 'toxicity-value--empty'}`}
+            >
+              {avgCringeScore !== null ? (
+                <>
+                  {avgCringeScore}
+                  <span className="toxicity-max">/100</span>
+                </>
+              ) : (
+                '—'
+              )}
+            </span>
+          </div>
+        </div>
+      </section>
 
       <form className="popup-form" onSubmit={(e) => void handleSave(e)}>
         {/* API Key Section */}

@@ -33,6 +33,16 @@ export interface TranslationCache {
   entries: Record<string, CachedTranslationEntry>;
 }
 
+export interface SessionCringeStats {
+  postsDecoded: number;
+  totalCringeScore: number;
+}
+
+export const DEFAULT_SESSION_STATS: SessionCringeStats = {
+  postsDecoded: 0,
+  totalCringeScore: 0,
+};
+
 export type TranslationErrorCode =
   | 'MISSING_API_KEY'
   | 'INVALID_API_KEY'

@@ -1,4 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  downloadRealityReceiptPng,
+  formatRoastForClipboard,
+  getCringeSeverity,
+} from '@/utils/receipt';
 import type {
   TranslatePostMessage,
   TranslatePostResponse,
@@ -11,17 +16,31 @@ interface RealityCheckWidgetProps {
 
 type WidgetStatus = 'idle' | 'loading' | 'success' | 'error';
 
-function getCringeSeverity(score: number): {
-  level: 'low' | 'medium' | 'high';
-  label: string;
-} {
-  if (score <= 30) {
-    return { level: 'low', label: 'Grounded' };
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to legacy textarea copy
+    }
   }
-  if (score <= 65) {
-    return { level: 'medium', label: 'Mildly Cringe' };
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    textarea.remove();
+    return ok;
+  } catch {
+    return false;
   }
-  return { level: 'high', label: 'Peak Cringe' };
 }
 
 export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
@@ -32,6 +51,58 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
   const [wasCached, setWasCached] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [savingPng, setSavingPng] = useState(false);
+  const [savedPng, setSavedPng] = useState(false);
+  const copyTimerRef = useRef<number | undefined>(undefined);
+  const saveTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== undefined) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      if (saveTimerRef.current !== undefined) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyRoast = async () => {
+    if (!result) return;
+    const text = formatRoastForClipboard(result);
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
+
+    setCopied(true);
+    if (copyTimerRef.current !== undefined) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = undefined;
+    }, 2000);
+  };
+
+  const handleSaveReceipt = async () => {
+    if (!result || savingPng) return;
+    setSavingPng(true);
+    try {
+      await downloadRealityReceiptPng(result);
+      setSavedPng(true);
+      if (saveTimerRef.current !== undefined) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        setSavedPng(false);
+        saveTimerRef.current = undefined;
+      }, 2000);
+    } catch {
+      // Ignore transient export failures
+    } finally {
+      setSavingPng(false);
+    }
+  };
 
   const runTranslation = async (bypassCache = false) => {
     const postText = getPostText();
@@ -242,6 +313,84 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
                 ))}
               </div>
             )}
+
+            <div className="ljt-card-actions">
+              <button
+                type="button"
+                className={`ljt-action-btn ${copied ? 'ljt-action-btn--success' : ''}`}
+                onClick={() => void handleCopyRoast()}
+              >
+                {copied ? (
+                  <svg
+                    className="ljt-action-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : (
+                  <svg
+                    className="ljt-action-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="5.5"
+                      y="5.5"
+                      width="8"
+                      height="8"
+                      rx="1.5"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M10.5 5.5V3.5C10.5 2.94772 10.0523 2.5 9.5 2.5H3.5C2.94772 2.5 2.5 2.94772 2.5 3.5V9.5C2.5 10.0523 2.94772 10.5 3.5 10.5H5.5"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                )}
+                <span>{copied ? 'Copied!' : 'Copy Roast'}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`ljt-action-btn ljt-action-btn--primary ${savedPng ? 'ljt-action-btn--success' : ''}`}
+                onClick={() => void handleSaveReceipt()}
+                disabled={savingPng}
+              >
+                <svg
+                  className="ljt-action-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M8 2.5V9.5M8 9.5L5.25 6.75M8 9.5L10.75 6.75M3 12.5H13"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>
+                  {savingPng
+                    ? 'Saving...'
+                    : savedPng
+                      ? 'Receipt Saved!'
+                      : 'Save Receipt PNG'}
+                </span>
+              </button>
+            </div>
           </div>
         )}
       </div>

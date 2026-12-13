@@ -6,21 +6,31 @@ export interface CringeSeverity {
 }
 
 export function getCringeSeverity(score: number): CringeSeverity {
-  if (score <= 30) {
+  const safeScore = Number.isFinite(score) ? score : 0;
+  if (safeScore <= 30) {
     return { level: 'low', label: 'Grounded' };
   }
-  if (score <= 65) {
+  if (safeScore <= 65) {
     return { level: 'medium', label: 'Mildly Cringe' };
   }
   return { level: 'high', label: 'Peak Cringe' };
 }
 
 export function formatRoastForClipboard(result: TranslationResult): string {
-  const severity = getCringeSeverity(result.cringe_score);
+  const score = Number.isFinite(result.cringe_score)
+    ? Math.max(0, Math.min(100, Math.round(result.cringe_score)))
+    : 0;
+  const severity = getCringeSeverity(score);
+  const plainEnglish =
+    typeof result.plain_english === 'string' ? result.plain_english.trim() : '';
+  const roast =
+    typeof result.one_line_roast === 'string'
+      ? result.one_line_roast.trim()
+      : '';
   return [
-    `Cringe Score: ${result.cringe_score}/100 (${severity.label})`,
-    `Plain English: ${result.plain_english}`,
-    `One-Line Roast: "${result.one_line_roast}"`,
+    `Cringe Score: ${score}/100 (${severity.label})`,
+    `Plain English: ${plainEnglish}`,
+    `One-Line Roast: "${roast}"`,
   ].join('\n');
 }
 
@@ -212,16 +222,29 @@ export async function generateRealityReceiptBlob(
   const palette = SEVERITY_PALETTE[severity.level];
   const timestamp = formatReceiptTimestamp(new Date());
 
+  if (typeof document === 'undefined') {
+    throw new Error('Document is unavailable for receipt rendering.');
+  }
+
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Could not initialize 2D canvas context.');
   }
 
+  const safePlainEnglish =
+    typeof result.plain_english === 'string' && result.plain_english.trim()
+      ? result.plain_english.trim()
+      : 'No translation available.';
+  const safeRoast =
+    typeof result.one_line_roast === 'string' && result.one_line_roast.trim()
+      ? result.one_line_roast.trim()
+      : 'No roast available.';
+
   // --- Measure pass ---
   ctx.font = `400 15px ${FONT_STACK}`;
   const translationLineHeight = 23;
-  const translationLines = wrapText(ctx, result.plain_english, CONTENT_WIDTH);
+  const translationLines = wrapText(ctx, safePlainEnglish, CONTENT_WIDTH);
 
   const roastPadX = 16;
   const roastPadY = 13;
@@ -230,14 +253,18 @@ export async function generateRealityReceiptBlob(
   const roastLineHeight = 21;
   const roastLines = wrapText(
     ctx,
-    `\u201C${result.one_line_roast}\u201D`,
+    `\u201C${safeRoast}\u201D`,
     roastContentWidth,
   );
   const roastBoxHeight =
     roastPadY + 18 + roastLines.length * roastLineHeight + roastPadY - 2;
 
   ctx.font = `500 12px ${FONT_STACK}`;
-  const buzzwords = result.buzzwords_detected.slice(0, 6);
+  const buzzwords = Array.isArray(result.buzzwords_detected)
+    ? result.buzzwords_detected
+        .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+        .slice(0, 6)
+    : [];
   const buzzwordLayout = layoutBuzzwordPills(
     ctx,
     buzzwords,
@@ -468,17 +495,27 @@ export async function downloadRealityReceiptPng(
 ): Promise<void> {
   const blob = await generateRealityReceiptBlob(result);
   const url = URL.createObjectURL(blob);
-  const filename = `reality-receipt-${result.cringe_score}.png`;
+  const score = Number.isFinite(result.cringe_score)
+    ? Math.max(0, Math.min(100, Math.round(result.cringe_score)))
+    : 0;
+  const filename = `reality-receipt-${score}.png`;
 
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  try {
+    const mountTarget = document.body ?? document.documentElement;
+    if (!mountTarget) {
+      throw new Error('Document root is unavailable for download.');
+    }
 
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1000);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.style.display = 'none';
+    mountTarget.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
 }

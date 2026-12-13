@@ -27,13 +27,17 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 
   try {
+    const mountTarget = document.body ?? document.documentElement;
+    if (!mountTarget) {
+      return false;
+    }
     const textarea = document.createElement('textarea');
     textarea.value = text;
     textarea.setAttribute('readonly', '');
     textarea.style.position = 'fixed';
     textarea.style.opacity = '0';
     textarea.style.pointerEvents = 'none';
-    document.body.appendChild(textarea);
+    mountTarget.appendChild(textarea);
     textarea.select();
     const ok = document.execCommand('copy');
     textarea.remove();
@@ -56,9 +60,12 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
   const [savedPng, setSavedPng] = useState(false);
   const copyTimerRef = useRef<number | undefined>(undefined);
   const saveTimerRef = useRef<number | undefined>(undefined);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (copyTimerRef.current !== undefined) {
         window.clearTimeout(copyTimerRef.current);
       }
@@ -105,7 +112,13 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
   };
 
   const runTranslation = async (bypassCache = false) => {
-    const postText = getPostText();
+    let postText = '';
+    try {
+      postText = getPostText();
+    } catch {
+      postText = '';
+    }
+
     if (!postText || postText.length < 40) {
       setStatus('error');
       setErrorMessage('Could not extract enough post text to analyze.');
@@ -129,6 +142,10 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
         message,
       )) as TranslatePostResponse | undefined;
 
+      if (!isMountedRef.current) {
+        return;
+      }
+
       if (!response) {
         setStatus('error');
         setErrorMessage(
@@ -147,6 +164,9 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
       setWasCached(response.cached);
       setStatus('success');
     } catch {
+      if (!isMountedRef.current) {
+        return;
+      }
       setStatus('error');
       setErrorMessage(
         'Extension context was invalidated. Reload this LinkedIn tab and try again.',

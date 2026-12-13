@@ -4,6 +4,7 @@ import {
   getSettings,
   recordDecodedPost,
   setCachedTranslation,
+  VALID_MODELS,
 } from '@/utils/storage';
 import type {
   GeminiModel,
@@ -17,6 +18,22 @@ import type {
 const GEMINI_API_BASE =
   'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_POST_CHARS = 6000;
+const TRANSLATE_TIMEOUT_MS = 25_000;
+const TEST_KEY_TIMEOUT_MS = 12_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timerId);
+  }
+}
 
 const TONE_INSTRUCTIONS: Record<RoastTone, string> = {
   mild: 'Use a dry, understated, matter-of-fact tone. Gently puncture corporate fluff with subtle wit without being overly harsh.',
@@ -201,39 +218,45 @@ async function callGeminiTranslate(
 
   let response: Response;
   try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: buildSystemInstruction(roastTone) }],
+    response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: `Analyze and translate this LinkedIn post:\n\n"""\n${trimmedPost}\n"""`,
-              },
-            ],
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: buildSystemInstruction(roastTone) }],
           },
-        ],
-        generationConfig: {
-          temperature: 0.5,
-          responseMimeType: 'application/json',
-          responseSchema: TRANSLATION_RESPONSE_SCHEMA,
-        },
-      }),
-    });
-  } catch {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `Analyze and translate this LinkedIn post:\n\n"""\n${trimmedPost}\n"""`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.5,
+            responseMimeType: 'application/json',
+            responseSchema: TRANSLATION_RESPONSE_SCHEMA,
+          },
+        }),
+      },
+      TRANSLATE_TIMEOUT_MS,
+    );
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
     return {
       ok: false,
       code: 'NETWORK_ERROR',
-      error:
-        'Network error reaching Gemini API. Check your internet connection and try again.',
+      error: isTimeout
+        ? 'Gemini API request timed out. Please retry in a moment.'
+        : 'Network error reaching Gemini API. Check your internet connection and try again.',
     };
   }
 
@@ -257,13 +280,23 @@ async function callGeminiTranslate(
     };
   }
 
+  const firstCandidate = data.candidates?.[0];
   const rawText =
-    data.candidates?.[0]?.content?.parts
+    firstCandidate?.content?.parts
       ?.map((part) => part.text ?? '')
       .join('') ?? '';
 
   const parsed = parseTranslationResult(rawText);
   if (!parsed) {
+    const finishReason = firstCandidate?.finishReason;
+    if (finishReason === 'SAFETY' || finishReason === 'RECITATION') {
+      return {
+        ok: false,
+        code: 'INVALID_RESPONSE',
+        error:
+          'Gemini declined to analyze this post due to content filters.',
+      };
+    }
     return {
       ok: false,
       code: 'INVALID_RESPONSE',
@@ -307,7 +340,9 @@ async function handleTranslatePost(
   if (!bypassCache) {
     const cached = await getCachedTranslation(cacheKey);
     if (cached) {
-      await recordDecodedPost(cached.result.cringe_score);
+      await Promise.allSettled([
+        recordDecodedPost(cached.result.cringe_score),
+      ]);
       return {
         ok: true,
         data: cached.result,
@@ -324,7 +359,7 @@ async function handleTranslatePost(
   );
 
   if (result.ok) {
-    await Promise.all([
+    await Promise.allSettled([
       setCachedTranslation(cacheKey, {
         result: result.data,
         createdAt: Date.now(),
@@ -339,10 +374,10 @@ async function handleTranslatePost(
 }
 
 async function handleTestApiKey(
-  apiKey: string,
+  apiKey: unknown,
   model?: GeminiModel,
 ): Promise<TestApiKeyResponse> {
-  const trimmedKey = apiKey.trim();
+  const trimmedKey = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (!trimmedKey) {
     return {
       ok: false,
@@ -351,34 +386,42 @@ async function handleTestApiKey(
   }
 
   const settings = await getSettings();
-  const targetModel: GeminiModel = model ?? settings.model;
+  const targetModel: GeminiModel =
+    model && VALID_MODELS.includes(model) ? model : settings.model;
   const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(targetModel)}:generateContent`;
 
   let response: Response;
   try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': trimmedKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: 'Reply with OK.' }],
-          },
-        ],
-        generationConfig: {
-          maxOutputTokens: 8,
-          temperature: 0,
+    response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': trimmedKey,
         },
-      }),
-    });
-  } catch {
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: 'Reply with OK.' }],
+            },
+          ],
+          generationConfig: {
+            maxOutputTokens: 8,
+            temperature: 0,
+          },
+        }),
+      },
+      TEST_KEY_TIMEOUT_MS,
+    );
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
     return {
       ok: false,
-      error: 'Network error while testing API key. Check your connection.',
+      error: isTimeout
+        ? 'Connection test timed out. Please try again.'
+        : 'Network error while testing API key. Check your connection.',
     };
   }
 
@@ -409,14 +452,24 @@ export default defineBackground(() => {
         return false;
       }
 
+      const safeSend = (
+        payload: TranslatePostResponse | TestApiKeyResponse,
+      ) => {
+        try {
+          sendResponse(payload);
+        } catch {
+          // Tab or popup closed before async response resolved
+        }
+      };
+
       if (message.type === 'TRANSLATE_POST') {
         void handleTranslatePost(
-          message.payload?.text ?? '',
+          typeof message.payload?.text === 'string' ? message.payload.text : '',
           Boolean(message.payload?.bypassCache),
         )
-          .then(sendResponse)
+          .then(safeSend)
           .catch(() => {
-            sendResponse({
+            safeSend({
               ok: false,
               code: 'API_ERROR',
               error: 'Unexpected background worker error while translating.',
@@ -430,9 +483,9 @@ export default defineBackground(() => {
           message.payload?.apiKey ?? '',
           message.payload?.model,
         )
-          .then(sendResponse)
+          .then(safeSend)
           .catch(() => {
-            sendResponse({
+            safeSend({
               ok: false,
               error: 'Unexpected error while testing API key.',
             });

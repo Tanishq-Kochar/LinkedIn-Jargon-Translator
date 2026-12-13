@@ -85,19 +85,26 @@ export function App() {
     let active = true;
 
     async function hydrate() {
-      const [settings, count, stats] = await Promise.all([
-        getSettings(),
-        getCacheCount(),
-        getSessionStats(),
-      ]);
+      try {
+        const [settings, count, stats] = await Promise.all([
+          getSettings(),
+          getCacheCount(),
+          getSessionStats(),
+        ]);
 
-      if (!active) return;
-      setApiKey(settings.apiKey);
-      setModel(settings.model);
-      setRoastTone(settings.roastTone);
-      setCacheCount(count);
-      setSessionStats(stats);
-      setIsLoading(false);
+        if (!active) return;
+        setApiKey(settings.apiKey);
+        setModel(settings.model);
+        setRoastTone(settings.roastTone);
+        setCacheCount(count);
+        setSessionStats(stats);
+      } catch {
+        // Fall back to defaults if storage hydration fails
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
     }
 
     void hydrate();
@@ -108,22 +115,26 @@ export function App() {
     ) => {
       if (areaName !== 'local') return;
       if (changes[STORAGE_KEYS.STATS]) {
-        void getSessionStats().then((stats) => {
-          if (active) setSessionStats(stats);
-        });
+        void getSessionStats()
+          .then((stats) => {
+            if (active) setSessionStats(stats);
+          })
+          .catch(() => {});
       }
       if (changes[STORAGE_KEYS.CACHE]) {
-        void getCacheCount().then((count) => {
-          if (active) setCacheCount(count);
-        });
+        void getCacheCount()
+          .then((count) => {
+            if (active) setCacheCount(count);
+          })
+          .catch(() => {});
       }
     };
 
-    chrome.storage.onChanged.addListener(handleStorageChange);
+    chrome.storage?.onChanged?.addListener(handleStorageChange);
 
     return () => {
       active = false;
-      chrome.storage.onChanged.removeListener(handleStorageChange);
+      chrome.storage?.onChanged?.removeListener(handleStorageChange);
     };
   }, []);
 
@@ -131,19 +142,23 @@ export function App() {
     e.preventDefault();
     setSaveMessage(null);
 
-    const saved = await saveSettings({
-      apiKey,
-      model,
-      roastTone,
-    });
-    setApiKey(saved.apiKey);
-    setSaveMessage('Settings saved successfully.');
+    try {
+      const saved = await saveSettings({
+        apiKey,
+        model,
+        roastTone,
+      });
+      setApiKey(saved.apiKey);
+      setSaveMessage('Settings saved successfully.');
 
-    window.setTimeout(() => {
-      setSaveMessage((current) =>
-        current === 'Settings saved successfully.' ? null : current,
-      );
-    }, 3000);
+      window.setTimeout(() => {
+        setSaveMessage((current) =>
+          current === 'Settings saved successfully.' ? null : current,
+        );
+      }, 3000);
+    } catch {
+      setSaveMessage('Failed to save settings to local storage.');
+    }
   };
 
   const handleTestKey = async () => {
@@ -192,19 +207,27 @@ export function App() {
   };
 
   const handleClearCache = async () => {
-    await clearTranslationCache();
-    setCacheCount(0);
-    setCacheMessage('Cache cleared.');
-    window.setTimeout(() => {
-      setCacheMessage((current) =>
-        current === 'Cache cleared.' ? null : current,
-      );
-    }, 2500);
+    try {
+      await clearTranslationCache();
+      setCacheCount(0);
+      setCacheMessage('Cache cleared.');
+      window.setTimeout(() => {
+        setCacheMessage((current) =>
+          current === 'Cache cleared.' ? null : current,
+        );
+      }, 2500);
+    } catch {
+      setCacheMessage('Could not clear cache.');
+    }
   };
 
   const handleResetStats = async () => {
-    await resetSessionStats();
-    setSessionStats({ ...DEFAULT_SESSION_STATS });
+    try {
+      await resetSessionStats();
+      setSessionStats({ ...DEFAULT_SESSION_STATS });
+    } catch {
+      // Ignore storage reset error
+    }
   };
 
   const avgCringeScore =

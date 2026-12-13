@@ -25,13 +25,23 @@ const MIN_POST_LENGTH = 40;
 const OBSERVER_DEBOUNCE_MS = 400;
 const WIDGET_TAG = 'ljt-reality-check';
 
-function findPostBody(postElement: Element): Element | null {
+function findPostBody(postElement: Element | null): Element | null {
+  if (!postElement || !postElement.isConnected) {
+    return null;
+  }
+
   for (const selector of POST_BODY_SELECTORS) {
-    const candidates = postElement.querySelectorAll(selector);
+    let candidates: NodeListOf<Element>;
+    try {
+      candidates = postElement.querySelectorAll(selector);
+    } catch {
+      continue;
+    }
+
     for (const candidate of candidates) {
       // Ensure this body belongs directly to this post and not a nested repost container
       const closestPost = candidate.closest(POST_CONTAINER_SELECTOR);
-      if (closestPost === postElement) {
+      if (closestPost === postElement && candidate.parentNode) {
         return candidate;
       }
     }
@@ -39,21 +49,29 @@ function findPostBody(postElement: Element): Element | null {
   return null;
 }
 
-function extractCleanPostText(bodyElement: Element): string {
-  const clone = bodyElement.cloneNode(true) as HTMLElement;
+function extractCleanPostText(bodyElement: Element | null): string {
+  if (!bodyElement || !bodyElement.isConnected) {
+    return '';
+  }
 
-  // Strip screen-reader-only duplicates and "...see more" controls
-  const removable = clone.querySelectorAll(
-    '.visually-hidden, button, [aria-hidden="true"]',
-  );
-  removable.forEach((node) => node.remove());
+  try {
+    const clone = bodyElement.cloneNode(true) as HTMLElement;
 
-  const rawText = clone.textContent ?? '';
-  return rawText
-    .replace(/\bhashtag#/gi, '#')
-    .replace(/\u2026?\s*see more$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+    // Strip screen-reader-only duplicates and "...see more" controls
+    const removable = clone.querySelectorAll(
+      '.visually-hidden, button, [aria-hidden="true"]',
+    );
+    removable.forEach((node) => node.remove());
+
+    const rawText = clone.textContent ?? '';
+    return rawText
+      .replace(/\bhashtag#/gi, '#')
+      .replace(/\u2026?\s*see more$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  } catch {
+    return '';
+  }
 }
 
 export default defineContentScript({
@@ -68,6 +86,15 @@ export default defineContentScript({
       postElement: Element,
       bodyElement: Element,
     ) => {
+      if (
+        ctx.isInvalid ||
+        !postElement.isConnected ||
+        !bodyElement.isConnected ||
+        !bodyElement.parentNode
+      ) {
+        return;
+      }
+
       try {
         const ui = await createShadowRootUi(ctx, {
           name: WIDGET_TAG,
@@ -90,6 +117,10 @@ export default defineContentScript({
           },
         });
 
+        if (ctx.isInvalid || !bodyElement.isConnected) {
+          return;
+        }
+
         ui.mount();
       } catch {
         // Ignore transient DOM detachment errors during fast SPA navigation
@@ -97,41 +128,52 @@ export default defineContentScript({
     };
 
     const scanFeed = () => {
-      const postElements = document.querySelectorAll(POST_CONTAINER_SELECTOR);
+      if (ctx.isInvalid || !document.body) {
+        return;
+      }
 
-      postElements.forEach((postElement) => {
-        if (processedPosts.has(postElement)) {
-          return;
-        }
+      try {
+        const postElements = document.querySelectorAll(POST_CONTAINER_SELECTOR);
 
-        // Skip nested repost containers to prevent duplicate buttons
-        if (postElement.parentElement?.closest(POST_CONTAINER_SELECTOR)) {
+        postElements.forEach((postElement) => {
+          if (!postElement.isConnected || processedPosts.has(postElement)) {
+            return;
+          }
+
+          // Skip nested repost containers to prevent duplicate buttons
+          if (postElement.parentElement?.closest(POST_CONTAINER_SELECTOR)) {
+            processedPosts.add(postElement);
+            return;
+          }
+
+          // Guard against already-mounted shadow host inside this post
+          if (postElement.querySelector(WIDGET_TAG)) {
+            processedPosts.add(postElement);
+            return;
+          }
+
+          const bodyElement = findPostBody(postElement);
+          if (!bodyElement) {
+            return;
+          }
+
+          const text = extractCleanPostText(bodyElement);
+          if (text.length < MIN_POST_LENGTH) {
+            return;
+          }
+
           processedPosts.add(postElement);
-          return;
-        }
-
-        // Guard against already-mounted shadow host inside this post
-        if (postElement.querySelector(WIDGET_TAG)) {
-          processedPosts.add(postElement);
-          return;
-        }
-
-        const bodyElement = findPostBody(postElement);
-        if (!bodyElement) {
-          return;
-        }
-
-        const text = extractCleanPostText(bodyElement);
-        if (text.length < MIN_POST_LENGTH) {
-          return;
-        }
-
-        processedPosts.add(postElement);
-        void mountWidgetForPost(postElement, bodyElement);
-      });
+          void mountWidgetForPost(postElement, bodyElement);
+        });
+      } catch {
+        // Never allow DOM scan errors to disrupt LinkedIn's host page
+      }
     };
 
     const scheduleScan = () => {
+      if (ctx.isInvalid) {
+        return;
+      }
       if (debounceTimer !== undefined) {
         window.clearTimeout(debounceTimer);
       }
@@ -141,10 +183,11 @@ export default defineContentScript({
       }, OBSERVER_DEBOUNCE_MS);
     };
 
-    // Initial scan for posts already rendered
-    scanFeed();
-
     const observer = new MutationObserver((mutations) => {
+      if (ctx.isInvalid) {
+        observer.disconnect();
+        return;
+      }
       for (const mutation of mutations) {
         if (mutation.addedNodes.length > 0) {
           scheduleScan();
@@ -153,15 +196,35 @@ export default defineContentScript({
       }
     });
 
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
+    const startObserving = () => {
+      if (ctx.isInvalid) {
+        return;
+      }
+      const observeTarget = document.body ?? document.documentElement;
+      if (!observeTarget) {
+        return;
+      }
+      scanFeed();
+      observer.observe(observeTarget, {
+        childList: true,
+        subtree: true,
+      });
+    };
+
+    if (document.body) {
+      startObserving();
+    } else {
+      window.addEventListener('DOMContentLoaded', startObserving, {
+        once: true,
+      });
+    }
 
     ctx.onInvalidated(() => {
       observer.disconnect();
+      window.removeEventListener('DOMContentLoaded', startObserving);
       if (debounceTimer !== undefined) {
         window.clearTimeout(debounceTimer);
+        debounceTimer = undefined;
       }
     });
   },

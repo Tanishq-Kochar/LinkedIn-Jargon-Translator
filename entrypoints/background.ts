@@ -496,4 +496,36 @@ export default defineBackground(() => {
       return false;
     },
   );
+
+  chrome.commands?.onCommand?.addListener((command) => {
+    if (command !== 'translate-top-post') {
+      return;
+    }
+
+    void (async () => {
+      try {
+        const [activeTab] = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+
+        if (!activeTab?.id) {
+          return;
+        }
+
+        if (
+          typeof activeTab.url === 'string' &&
+          !activeTab.url.startsWith('https://www.linkedin.com/')
+        ) {
+          return;
+        }
+
+        await chrome.tabs.sendMessage(activeTab.id, {
+          type: 'TRANSLATE_TOP_POST',
+        });
+      } catch {
+        // Ignore when active tab is not a LinkedIn page or content script is unavailable
+      }
+    })();
+  });
 });

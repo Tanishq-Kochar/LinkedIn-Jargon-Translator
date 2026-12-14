@@ -12,6 +12,7 @@ import type {
 
 interface RealityCheckWidgetProps {
   getPostText: () => string;
+  registerTrigger?: (trigger: () => void) => void;
 }
 
 type WidgetStatus = 'idle' | 'loading' | 'success' | 'error';
@@ -49,6 +50,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
   getPostText,
+  registerTrigger,
 }) => {
   const [status, setStatus] = useState<WidgetStatus>('idle');
   const [result, setResult] = useState<TranslationResult | null>(null);
@@ -61,6 +63,7 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
   const copyTimerRef = useRef<number | undefined>(undefined);
   const saveTimerRef = useRef<number | undefined>(undefined);
   const isMountedRef = useRef(true);
+  const triggerRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -74,6 +77,15 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!registerTrigger) {
+      return;
+    }
+    registerTrigger(() => {
+      triggerRef.current();
+    });
+  }, [registerTrigger]);
 
   const handleCopyRoast = async () => {
     if (!result) return;
@@ -172,6 +184,17 @@ export const RealityCheckWidget: React.FC<RealityCheckWidgetProps> = ({
         'Extension context was invalidated. Reload this LinkedIn tab and try again.',
       );
     }
+  };
+
+  triggerRef.current = () => {
+    if (status === 'loading') {
+      return;
+    }
+    if (status === 'success') {
+      setIsCollapsed(false);
+      return;
+    }
+    void runTranslation(status === 'error');
   };
 
   if (status === 'idle') {

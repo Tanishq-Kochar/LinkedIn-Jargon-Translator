@@ -2,6 +2,7 @@ import ReactDOM from 'react-dom/client';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
 import { RealityCheckWidget } from '@/components/RealityCheckWidget';
+import type { RuntimeMessage } from '@/utils/types';
 import '@/assets/content.css';
 
 const POST_CONTAINER_SELECTORS = [
@@ -80,6 +81,7 @@ export default defineContentScript({
 
   async main(ctx: ContentScriptContext) {
     const processedPosts = new WeakSet<Element>();
+    const postTriggers = new WeakMap<Element, () => void>();
     let debounceTimer: number | undefined;
 
     const mountWidgetForPost = async (
@@ -108,11 +110,15 @@ export default defineContentScript({
             root.render(
               <RealityCheckWidget
                 getPostText={() => extractCleanPostText(bodyElement)}
+                registerTrigger={(trigger) => {
+                  postTriggers.set(postElement, trigger);
+                }}
               />,
             );
             return root;
           },
           onRemove: (root) => {
+            postTriggers.delete(postElement);
             root?.unmount();
           },
         });
@@ -211,6 +217,64 @@ export default defineContentScript({
       });
     };
 
+    const translateFirstVisiblePost = () => {
+      if (ctx.isInvalid) {
+        return;
+      }
+
+      scanFeed();
+
+      try {
+        const viewportHeight = window.innerHeight || 0;
+        const postElements = Array.from(
+          document.querySelectorAll(POST_CONTAINER_SELECTOR),
+        );
+
+        let bestPost: Element | null = null;
+        let bestScore = Number.POSITIVE_INFINITY;
+
+        for (const postElement of postElements) {
+          if (!postElement.isConnected || !postTriggers.has(postElement)) {
+            continue;
+          }
+
+          const rect = postElement.getBoundingClientRect();
+          if (rect.height <= 0 || rect.bottom <= 0 || rect.top >= viewportHeight) {
+            continue;
+          }
+
+          // Prefer the first post starting inside the viewport; fall back to the top-most intersecting post
+          const score = rect.top >= 0 ? rect.top : Math.abs(rect.top) + 10000;
+          if (score < bestScore) {
+            bestScore = score;
+            bestPost = postElement;
+          }
+        }
+
+        if (bestPost) {
+          const trigger = postTriggers.get(bestPost);
+          if (trigger) {
+            trigger();
+            const widgetEl = bestPost.querySelector(WIDGET_TAG);
+            widgetEl?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'nearest',
+            });
+          }
+        }
+      } catch {
+        // Ignore transient viewport lookup errors
+      }
+    };
+
+    const handleRuntimeMessage = (message: RuntimeMessage) => {
+      if (message && message.type === 'TRANSLATE_TOP_POST') {
+        translateFirstVisiblePost();
+      }
+    };
+
+    chrome.runtime?.onMessage?.addListener(handleRuntimeMessage);
+
     if (document.body) {
       startObserving();
     } else {
@@ -221,6 +285,7 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       observer.disconnect();
+      chrome.runtime?.onMessage?.removeListener(handleRuntimeMessage);
       window.removeEventListener('DOMContentLoaded', startObserving);
       if (debounceTimer !== undefined) {
         window.clearTimeout(debounceTimer);

@@ -17,5 +17,15 @@ export default defineConfig({
     action: {
       default_title: 'LinkedIn Jargon Translator & Cringe-O-Meter',
     },
+    commands: {
+      'translate-top-post': {
+        suggested_key: {
+          default: 'Alt+Shift+T',
+          mac: 'Alt+Shift+T',
+        },
+        description:
+          'Translate the first visible LinkedIn post in the viewport',
+      },
+    },
   },
 });

@@ -67,7 +67,14 @@ export interface TestApiKeyMessage {
   };
 }
 
-export type RuntimeMessage = TranslatePostMessage | TestApiKeyMessage;
+export interface TranslateTopPostMessage {
+  type: 'TRANSLATE_TOP_POST';
+}
+
+export type RuntimeMessage =
+  | TranslatePostMessage
+  | TestApiKeyMessage
+  | TranslateTopPostMessage;
 
 export type TranslatePostResponse =
   | {

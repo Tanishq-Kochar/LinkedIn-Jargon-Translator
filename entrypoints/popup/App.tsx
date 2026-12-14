@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { getCringeSeverity } from '@/utils/receipt';
+import { DEMO_SAMPLES, type DemoSample } from '@/utils/demoSamples';
+import {
+  downloadRealityReceiptPng,
+  formatRoastForClipboard,
+  getCringeSeverity,
+} from '@/utils/receipt';
 import {
   clearTranslationCache,
   getCacheCount,
@@ -80,6 +85,12 @@ export function App() {
 
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
+
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [activeSample, setActiveSample] = useState<DemoSample | null>(null);
+  const [demoCopied, setDemoCopied] = useState(false);
+  const [demoSavingPng, setDemoSavingPng] = useState(false);
+  const [demoSavedPng, setDemoSavedPng] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -229,6 +240,43 @@ export function App() {
       // Ignore storage reset error
     }
   };
+
+  const handleSelectDemo = (sample: DemoSample) => {
+    setActiveSample(sample);
+    setDemoCopied(false);
+    setDemoSavedPng(false);
+  };
+
+  const handleCopyDemoRoast = async () => {
+    if (!activeSample) return;
+    try {
+      await navigator.clipboard.writeText(
+        formatRoastForClipboard(activeSample.result),
+      );
+      setDemoCopied(true);
+      window.setTimeout(() => setDemoCopied(false), 2000);
+    } catch {
+      // Ignore clipboard permission failures
+    }
+  };
+
+  const handleSaveDemoReceipt = async () => {
+    if (!activeSample || demoSavingPng) return;
+    setDemoSavingPng(true);
+    try {
+      await downloadRealityReceiptPng(activeSample.result);
+      setDemoSavedPng(true);
+      window.setTimeout(() => setDemoSavedPng(false), 2000);
+    } catch {
+      // Ignore transient canvas export errors
+    } finally {
+      setDemoSavingPng(false);
+    }
+  };
+
+  const activeDemoSeverity = activeSample
+    ? getCringeSeverity(activeSample.result.cringe_score)
+    : null;
 
   const avgCringeScore =
     sessionStats.postsDecoded > 0
@@ -409,6 +457,126 @@ export function App() {
           )}
         </div>
       </form>
+
+      {/* Offline Demo Playground */}
+      <section className="demo-panel" aria-label="Offline Demo Playground">
+        <button
+          type="button"
+          className="demo-toggle"
+          onClick={() => setDemoOpen((prev) => !prev)}
+          aria-expanded={demoOpen}
+        >
+          <span className="demo-toggle-left">
+            <span className="demo-badge">DEMO</span>
+            <span className="demo-toggle-label">
+              Try Demo Mode (No API Key)
+            </span>
+          </span>
+          <svg
+            className={`demo-chevron ${demoOpen ? 'demo-chevron--open' : ''}`}
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4 6L8 10L12 6"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+
+        {demoOpen && (
+          <div className="demo-body">
+            <p className="demo-hint">
+              Pick a classic LinkedIn post to preview the Reality Check card
+              offline:
+            </p>
+            <div className="demo-sample-list">
+              {DEMO_SAMPLES.map((sample) => {
+                const isSelected = activeSample?.id === sample.id;
+                return (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    className={`demo-sample-btn ${isSelected ? 'demo-sample-btn--active' : ''}`}
+                    onClick={() => handleSelectDemo(sample)}
+                  >
+                    <span className="demo-sample-title">{sample.title}</span>
+                    <span className="demo-sample-meta">{sample.author}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeSample && activeDemoSeverity && (
+              <div className="demo-card" role="region" aria-label="Demo Reality Check preview">
+                <div className="demo-card-header">
+                  <span className="demo-card-title">Reality Check</span>
+                  <span
+                    className={`demo-score-badge demo-score-badge--${activeDemoSeverity.level}`}
+                  >
+                    {activeSample.result.cringe_score}/100 ·{' '}
+                    {activeDemoSeverity.label}
+                  </span>
+                </div>
+
+                <div className="demo-section">
+                  <span className="demo-section-label">Plain English</span>
+                  <p className="demo-translation">
+                    {activeSample.result.plain_english}
+                  </p>
+                </div>
+
+                <div className="demo-roast-box">
+                  <span className="demo-roast-label">Real Intent</span>
+                  <p className="demo-roast-text">
+                    &ldquo;{activeSample.result.one_line_roast}&rdquo;
+                  </p>
+                </div>
+
+                <div className="demo-chips" aria-label="Detected buzzwords">
+                  {activeSample.result.buzzwords_detected.map((word) => (
+                    <span key={word} className="demo-chip">
+                      #{word.replace(/\s+/g, '')}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="demo-actions">
+                  <button
+                    type="button"
+                    className={`demo-action-btn ${demoCopied ? 'demo-action-btn--ok' : ''}`}
+                    onClick={() => void handleCopyDemoRoast()}
+                  >
+                    {demoCopied ? 'Copied!' : 'Copy Roast'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`demo-action-btn demo-action-btn--primary ${demoSavedPng ? 'demo-action-btn--ok' : ''}`}
+                    onClick={() => void handleSaveDemoReceipt()}
+                    disabled={demoSavingPng}
+                  >
+                    {demoSavingPng
+                      ? 'Saving...'
+                      : demoSavedPng
+                        ? 'Receipt Saved!'
+                        : 'Save Receipt PNG'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Keyboard Shortcut Hint */}
+      <div className="shortcut-bar">
+        <span className="shortcut-label">Translate top visible post</span>
+        <kbd className="shortcut-kbd">Alt+Shift+T</kbd>
+      </div>
 
       {/* Cache Section */}
       <footer className="cache-bar">

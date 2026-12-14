@@ -1,0 +1,63 @@
+name: Build & Typecheck
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Typecheck & Build MV3 Extension
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck with TypeScript
+        run: npx tsc --noEmit
+
+      - name: Build Chrome MV3 extension
+        run: npm run build
+
+      - name: Verify MV3 bundle output
+        run: |
+          node -e '
+            const fs = require("fs");
+            const required = [
+              ".output/chrome-mv3/manifest.json",
+              ".output/chrome-mv3/background.js",
+              ".output/chrome-mv3/popup.html",
+              ".output/chrome-mv3/content-scripts/content.js",
+              ".output/chrome-mv3/content-scripts/content.css",
+            ];
+            for (const file of required) {
+              if (!fs.existsSync(file)) {
+                throw new Error(`Missing expected build artifact: ${file}`);
+              }
+            }
+            const manifest = JSON.parse(
+              fs.readFileSync(".output/chrome-mv3/manifest.json", "utf8")
+            );
+            if (manifest.manifest_version !== 3) {
+              throw new Error(`Expected manifest_version 3, got ${manifest.manifest_version}`);
+            }
+            console.log(`Verified MV3 bundle: ${manifest.name} v${manifest.version}`);
+          '

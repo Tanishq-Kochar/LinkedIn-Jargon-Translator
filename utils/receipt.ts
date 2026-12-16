@@ -5,6 +5,9 @@ export interface CringeSeverity {
   label: string;
 }
 
+/**
+ * Map a 0-100 cringe score to its color-coded severity bucket and display label.
+ */
 export function getCringeSeverity(score: number): CringeSeverity {
   const safeScore = Number.isFinite(score) ? score : 0;
   if (safeScore <= 30) {
@@ -16,6 +19,9 @@ export function getCringeSeverity(score: number): CringeSeverity {
   return { level: 'high', label: 'Peak Cringe' };
 }
 
+/**
+ * Format a TranslationResult into a concise plain-text snippet for clipboard sharing.
+ */
 export function formatRoastForClipboard(result: TranslationResult): string {
   const score = Number.isFinite(result.cringe_score)
     ? Math.max(0, Math.min(100, Math.round(result.cringe_score)))
@@ -490,6 +496,9 @@ export async function generateRealityReceiptBlob(
   });
 }
 
+/**
+ * Generate a 2x Retina Reality Receipt PNG and trigger a local browser download.
+ */
 export async function downloadRealityReceiptPng(
   result: TranslationResult,
 ): Promise<void> {

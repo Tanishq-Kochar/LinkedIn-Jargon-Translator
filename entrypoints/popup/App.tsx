@@ -248,7 +248,7 @@ export function App() {
   };
 
   const handleCopyDemoRoast = async () => {
-    if (!activeSample) return;
+    if (!activeSample || !navigator.clipboard?.writeText) return;
     try {
       await navigator.clipboard.writeText(
         formatRoastForClipboard(activeSample.result),

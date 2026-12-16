@@ -26,6 +26,10 @@ const MIN_POST_LENGTH = 40;
 const OBSERVER_DEBOUNCE_MS = 400;
 const WIDGET_TAG = 'ljt-reality-check';
 
+/**
+ * Locate the primary text body element belonging directly to a LinkedIn post container,
+ * ignoring text containers nested inside embedded reposts.
+ */
 function findPostBody(postElement: Element | null): Element | null {
   if (!postElement || !postElement.isConnected) {
     return null;
@@ -50,6 +54,10 @@ function findPostBody(postElement: Element | null): Element | null {
   return null;
 }
 
+/**
+ * Clone a post body node, strip screen-reader duplicates and "see more" controls,
+ * and return whitespace-normalized plain text.
+ */
 function extractCleanPostText(bodyElement: Element | null): string {
   if (!bodyElement || !bodyElement.isConnected) {
     return '';

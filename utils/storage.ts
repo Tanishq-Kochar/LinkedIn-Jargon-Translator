@@ -44,8 +44,15 @@ function isValidCachedEntry(value: unknown): value is CachedTranslationEntry {
   );
 }
 
+/**
+ * Retrieve extension settings from chrome.storage.local, falling back to defaults
+ * if storage is unavailable or contains invalid values.
+ */
 export async function getSettings(): Promise<ExtensionSettings> {
   try {
+    if (!chrome?.storage?.local) {
+      return { ...DEFAULT_SETTINGS };
+    }
     const stored = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
     const raw = stored?.[STORAGE_KEYS.SETTINGS] as
       | Partial<ExtensionSettings>
@@ -73,6 +80,9 @@ export async function getSettings(): Promise<ExtensionSettings> {
   }
 }
 
+/**
+ * Persist sanitized user settings to chrome.storage.local.
+ */
 export async function saveSettings(
   settings: ExtensionSettings,
 ): Promise<ExtensionSettings> {
@@ -93,8 +103,14 @@ export async function saveSettings(
   return sanitized;
 }
 
+/**
+ * Load and validate the bounded FIFO translation cache from chrome.storage.local.
+ */
 export async function getTranslationCache(): Promise<TranslationCache> {
   try {
+    if (!chrome?.storage?.local) {
+      return { order: [], entries: {} };
+    }
     const stored = await chrome.storage.local.get(STORAGE_KEYS.CACHE);
     const raw = stored?.[STORAGE_KEYS.CACHE] as
       | Partial<TranslationCache>
@@ -132,6 +148,9 @@ export async function getTranslationCache(): Promise<TranslationCache> {
   }
 }
 
+/**
+ * Look up a single cached translation entry by deterministic cache key.
+ */
 export async function getCachedTranslation(
   key: string,
 ): Promise<CachedTranslationEntry | null> {
@@ -178,13 +197,22 @@ export async function setCachedTranslation(
   }
 }
 
+/**
+ * Return the current number of valid entries in the translation cache.
+ */
 export async function getCacheCount(): Promise<number> {
   const cache = await getTranslationCache();
   return cache.order.length;
 }
 
+/**
+ * Reset the local translation cache to an empty state.
+ */
 export async function clearTranslationCache(): Promise<void> {
   try {
+    if (!chrome?.storage?.local) {
+      return;
+    }
     await chrome.storage.local.set({
       [STORAGE_KEYS.CACHE]: {
         order: [],
@@ -196,8 +224,14 @@ export async function clearTranslationCache(): Promise<void> {
   }
 }
 
+/**
+ * Read cumulative session toxicity statistics from chrome.storage.local.
+ */
 export async function getSessionStats(): Promise<SessionCringeStats> {
   try {
+    if (!chrome?.storage?.local) {
+      return { ...DEFAULT_SESSION_STATS };
+    }
     const stored = await chrome.storage.local.get(STORAGE_KEYS.STATS);
     const raw = stored?.[STORAGE_KEYS.STATS] as
       | Partial<SessionCringeStats>
@@ -227,6 +261,9 @@ export async function getSessionStats(): Promise<SessionCringeStats> {
   }
 }
 
+/**
+ * Increment decoded post count and cumulative cringe score (non-fatal on write failure).
+ */
 export async function recordDecodedPost(
   cringeScore: number,
 ): Promise<SessionCringeStats> {
@@ -249,8 +286,14 @@ export async function recordDecodedPost(
   return updated;
 }
 
+/**
+ * Reset cumulative session toxicity statistics to zero.
+ */
 export async function resetSessionStats(): Promise<void> {
   try {
+    if (!chrome?.storage?.local) {
+      return;
+    }
     await chrome.storage.local.set({
       [STORAGE_KEYS.STATS]: { ...DEFAULT_SESSION_STATS },
     });

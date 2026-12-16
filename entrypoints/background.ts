@@ -21,6 +21,9 @@ const MAX_POST_CHARS = 6000;
 const TRANSLATE_TIMEOUT_MS = 25_000;
 const TEST_KEY_TIMEOUT_MS = 12_000;
 
+/**
+ * Execute fetch with an AbortController timeout so stalled requests fail cleanly.
+ */
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -110,6 +113,9 @@ interface GeminiGenerateContentResponse {
   }>;
 }
 
+/**
+ * Parse and validate Gemini's JSON translation output, clamping scores and buzzwords.
+ */
 function parseTranslationResult(rawText: string): TranslationResult | null {
   try {
     const cleaned = rawText
@@ -158,6 +164,9 @@ function parseTranslationResult(rawText: string): TranslationResult | null {
   }
 }
 
+/**
+ * Translate Gemini HTTP error responses into user-facing messages and error codes.
+ */
 async function mapHttpError(
   response: Response,
 ): Promise<{ message: string; code: 'INVALID_API_KEY' | 'RATE_LIMITED' | 'API_ERROR' }> {
@@ -312,11 +321,15 @@ async function callGeminiTranslate(
   };
 }
 
+/**
+ * Handle a TRANSLATE_POST request using local FIFO cache before falling back to Gemini.
+ */
 async function handleTranslatePost(
   rawText: string,
   bypassCache = false,
 ): Promise<TranslatePostResponse> {
-  const normalizedText = normalizePostText(rawText);
+  const safeRawText = typeof rawText === 'string' ? rawText.trim() : '';
+  const normalizedText = normalizePostText(safeRawText);
   if (normalizedText.length < 40) {
     return {
       ok: false,
@@ -352,7 +365,7 @@ async function handleTranslatePost(
   }
 
   const result = await callGeminiTranslate(
-    rawText.trim(),
+    safeRawText,
     settings.apiKey,
     settings.model,
     settings.roastTone,
@@ -373,6 +386,9 @@ async function handleTranslatePost(
   return result;
 }
 
+/**
+ * Verify connectivity and authorization of a user-supplied Gemini API key.
+ */
 async function handleTestApiKey(
   apiKey: unknown,
   model?: GeminiModel,

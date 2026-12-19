@@ -12,6 +12,7 @@ export default defineConfig({
     permissions: ['storage'],
     host_permissions: [
       'https://www.linkedin.com/*',
+      'https://linkedin.com/*',
       'https://generativelanguage.googleapis.com/*',
     ],
     action: {

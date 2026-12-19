@@ -5,22 +5,36 @@ import { RealityCheckWidget } from '@/components/RealityCheckWidget';
 import type { RuntimeMessage } from '@/utils/types';
 import '@/assets/content.css';
 
-const POST_CONTAINER_SELECTORS = [
+const SPECIFIC_POST_SELECTORS = [
+  '[data-view-name="feed-full-update"]',
   '.feed-shared-update-v2',
   'div[data-urn^="urn:li:activity:"]',
   'div[data-id^="urn:li:activity:"]',
   'article[data-urn]',
 ];
 
-const POST_CONTAINER_SELECTOR = POST_CONTAINER_SELECTORS.join(', ');
+const SPECIFIC_POST_SELECTOR = SPECIFIC_POST_SELECTORS.join(', ');
+
+const FALLBACK_POST_SELECTOR = '[data-testid="mainFeed"] [role="listitem"]';
+
+const POST_CONTAINER_SELECTOR = `${SPECIFIC_POST_SELECTOR}, ${FALLBACK_POST_SELECTOR}`;
 
 const POST_BODY_SELECTORS = [
+  '[data-view-name="feed-commentary"]',
   '.feed-shared-update-v2__description',
   '.update-components-text',
   '.feed-shared-text',
   '[data-test-id="main-feed-activity-card__commentary"]',
   '.feed-shared-inline-show-more-text',
+  '[data-testid="expandable-text-box"]',
 ];
+
+const COMMENT_CONTAINER_SELECTOR = [
+  '.comments-comment-item',
+  '.comments-comment-entity',
+  '[data-view-name*="comment-item" i]',
+  '[data-view-name="comment-commentary"]',
+].join(', ');
 
 const MIN_POST_LENGTH = 40;
 const OBSERVER_DEBOUNCE_MS = 400;
@@ -28,7 +42,7 @@ const WIDGET_TAG = 'ljt-reality-check';
 
 /**
  * Locate the primary text body element belonging directly to a LinkedIn post container,
- * ignoring text containers nested inside embedded reposts.
+ * ignoring comment threads and text containers nested inside embedded reposts.
  */
 function findPostBody(postElement: Element | null): Element | null {
   if (!postElement || !postElement.isConnected) {
@@ -44,7 +58,16 @@ function findPostBody(postElement: Element | null): Element | null {
     }
 
     for (const candidate of candidates) {
+      if (candidate.closest(COMMENT_CONTAINER_SELECTOR)) {
+        continue;
+      }
+
       // Ensure this body belongs directly to this post and not a nested repost container
+      const closestSpecific = candidate.closest(SPECIFIC_POST_SELECTOR);
+      if (closestSpecific && closestSpecific !== postElement) {
+        continue;
+      }
+
       const closestPost = candidate.closest(POST_CONTAINER_SELECTOR);
       if (closestPost === postElement && candidate.parentNode) {
         return candidate;
@@ -52,6 +75,17 @@ function findPostBody(postElement: Element | null): Element | null {
     }
   }
   return null;
+}
+
+function getAnchorElement(bodyElement: Element, postElement: Element): Element {
+  if (
+    bodyElement.tagName === 'SPAN' &&
+    bodyElement.parentElement &&
+    bodyElement.parentElement !== postElement
+  ) {
+    return bodyElement.parentElement;
+  }
+  return bodyElement;
 }
 
 /**
@@ -84,7 +118,7 @@ function extractCleanPostText(bodyElement: Element | null): string {
 }
 
 export default defineContentScript({
-  matches: ['https://www.linkedin.com/*'],
+  matches: ['https://www.linkedin.com/*', 'https://linkedin.com/*'],
   cssInjectionMode: 'ui',
 
   async main(ctx: ContentScriptContext) {
@@ -96,11 +130,13 @@ export default defineContentScript({
       postElement: Element,
       bodyElement: Element,
     ) => {
+      const anchorElement = getAnchorElement(bodyElement, postElement);
       if (
         ctx.isInvalid ||
         !postElement.isConnected ||
         !bodyElement.isConnected ||
-        !bodyElement.parentNode
+        !anchorElement.isConnected ||
+        !anchorElement.parentNode
       ) {
         return;
       }
@@ -109,7 +145,7 @@ export default defineContentScript({
         const ui = await createShadowRootUi(ctx, {
           name: WIDGET_TAG,
           position: 'inline',
-          anchor: bodyElement,
+          anchor: anchorElement,
           append: 'after',
           onMount: (container) => {
             const mountNode = document.createElement('div');
@@ -154,8 +190,19 @@ export default defineContentScript({
             return;
           }
 
+          // If this is a generic listitem wrapper containing a more specific post card,
+          // let the inner specific post card own the widget instead.
+          if (
+            postElement.matches(FALLBACK_POST_SELECTOR) &&
+            !postElement.matches(SPECIFIC_POST_SELECTOR) &&
+            postElement.querySelector(SPECIFIC_POST_SELECTOR)
+          ) {
+            processedPosts.add(postElement);
+            return;
+          }
+
           // Skip nested repost containers to prevent duplicate buttons
-          if (postElement.parentElement?.closest(POST_CONTAINER_SELECTOR)) {
+          if (postElement.parentElement?.closest(SPECIFIC_POST_SELECTOR)) {
             processedPosts.add(postElement);
             return;
           }

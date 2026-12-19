@@ -190,7 +190,7 @@ async function mapHttpError(
     return {
       code: 'RATE_LIMITED',
       message:
-        'Gemini API rate limit reached (429). Wait a moment or switch to gemini-2.5-flash-lite in settings.',
+        'Gemini API rate limit reached (429). Wait a moment or switch to gemini-3.5-flash-lite in settings.',
     };
   }
 

@@ -18,8 +18,9 @@ export const STORAGE_KEYS = {
 export const MAX_CACHE_ENTRIES = 200;
 
 export const VALID_MODELS: readonly GeminiModel[] = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.8-flash',
 ];
 
 export const VALID_TONES: readonly RoastTone[] = ['mild', 'brutal', 'hr'];

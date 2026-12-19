@@ -52,14 +52,19 @@ const TONE_OPTIONS: ToneOption[] = [
 const MODEL_OPTIONS: Array<{ value: GeminiModel; label: string; hint: string }> =
   [
     {
-      value: 'gemini-2.5-flash',
-      label: 'gemini-2.5-flash',
-      hint: 'Default · Best wit & accuracy',
+      value: 'gemini-3.5-flash-lite',
+      label: 'gemini-3.5-flash-lite',
+      hint: 'Default · Fast & high free-tier quota',
     },
     {
-      value: 'gemini-2.5-flash-lite',
-      label: 'gemini-2.5-flash-lite',
-      hint: 'Faster · Higher free-tier quota',
+      value: 'gemini-3.6-flash',
+      label: 'gemini-3.6-flash',
+      hint: 'Balanced · Great wit & speed',
+    },
+    {
+      value: 'gemini-3.8-flash',
+      label: 'gemini-3.8-flash',
+      hint: 'Smartest · Best nuance & roasts',
     },
   ];
 

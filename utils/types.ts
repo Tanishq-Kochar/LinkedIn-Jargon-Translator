@@ -1,4 +1,7 @@
-export type GeminiModel = 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
+export type GeminiModel =
+  | 'gemini-3.5-flash-lite'
+  | 'gemini-3.6-flash'
+  | 'gemini-3.8-flash';
 
 export type RoastTone = 'mild' | 'brutal' | 'hr';
 
@@ -10,7 +13,7 @@ export interface ExtensionSettings {
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   apiKey: '',
-  model: 'gemini-2.5-flash',
+  model: 'gemini-3.5-flash-lite',
   roastTone: 'brutal',
 };
 
